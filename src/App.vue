@@ -7,12 +7,11 @@ const daftarStasiun = ref([])
 const stasiunAsal = ref('')
 const stasiunTujuan = ref('')
 const daftarRute = ref([])
+const daftarRuteDFS = ref([])
 const loading = ref(false)
 const pesan = ref('')
 
 onMounted(async () => {
-  console.log('Data stasiun:', daftarStasiun.value)
-
   try {
     const response = await fetch(`${API_URL}/api/stations`)
     if (!response.ok) throw new Error('Gagal mengambil data stasiun')
@@ -27,6 +26,7 @@ onMounted(async () => {
 async function cariRute() {
   pesan.value = ''
   daftarRute.value = []
+  daftarRuteDFS.value = []
 
   if (!stasiunAsal.value || !stasiunTujuan.value) {
     pesan.value = 'Silakan pilih stasiun asal dan tujuan.'
@@ -45,16 +45,20 @@ async function cariRute() {
     if (!response.ok) throw new Error('Gagal mengambil koneksi')
 
     const koneksi = await response.json()
-    const rute = cariDenganBFS(
-      Number(stasiunAsal.value),
-      Number(stasiunTujuan.value),
-      koneksi
-    )
+    const asal = Number(stasiunAsal.value)
+    const tujuan = Number(stasiunTujuan.value)
 
-    if (rute.length === 0) {
+    // Mencari rute menggunakan BFS
+    const ruteBFS = cariDenganBFS(asal, tujuan, koneksi)
+
+    // Mencari semua kemungkinan rute menggunakan DFS
+    const ruteDFS = cariDenganDFS(asal, tujuan, koneksi)
+
+    if (ruteBFS.length === 0 && ruteDFS.length === 0) {
       pesan.value = 'Rute belum ditemukan.'
     } else {
-      daftarRute.value = [rute]
+      daftarRute.value = ruteBFS.length > 0 ? [ruteBFS] : []
+      daftarRuteDFS.value = ruteDFS
     }
   } catch (error) {
     pesan.value = 'Terjadi kesalahan saat mencari rute.'
@@ -96,6 +100,47 @@ function cariDenganBFS(asal, tujuan, koneksi) {
   return []
 }
 
+// Algoritma DFS untuk mencari semua kemungkinan rute
+function cariDenganDFS(asal, tujuan, koneksi) {
+  const graph = {}
+
+  koneksi.forEach(item => {
+    if (!graph[item.stasiun_asal]) graph[item.stasiun_asal] = []
+    if (!graph[item.stasiun_tujuan]) graph[item.stasiun_tujuan] = []
+
+    graph[item.stasiun_asal].push(item.stasiun_tujuan)
+    graph[item.stasiun_tujuan].push(item.stasiun_asal)
+  })
+
+  const semuaRute = []
+
+  function telusuri(posisi, rute, dikunjungi) {
+    if (posisi === tujuan) {
+      semuaRute.push([...rute])
+      return
+    }
+
+    for (const tetangga of graph[posisi] || []) {
+      if (!dikunjungi.has(tetangga)) {
+        dikunjungi.add(tetangga)
+
+        telusuri(
+          tetangga,
+          [...rute, tetangga],
+          dikunjungi
+        )
+
+        dikunjungi.delete(tetangga)
+      }
+    }
+  }
+
+  telusuri(asal, [asal], new Set([asal]))
+
+  return semuaRute
+}
+
+// Mengambil nama stasiun berdasarkan ID
 function namaStasiun(id) {
   return daftarStasiun.value.find(
     stasiun => stasiun.id_stasiun === id
@@ -109,7 +154,7 @@ function namaStasiun(id) {
       <div class="logo">Rail<span>Route</span></div>
       <nav>
         <a href="#beranda">Beranda</a>
-        <a href="#cari rute">Cari Rute</a>
+        <a href="#cari-rute">Cari Rute</a>
         <a href="#tentang">Tentang</a>
       </nav>
     </header>
@@ -166,11 +211,20 @@ function namaStasiun(id) {
         <p v-if="pesan" class="message">{{ pesan }}</p>
       </section>
 
+      <!-- Hasil pencarian BFS -->
       <section v-if="daftarRute.length" class="result-card">
-        <h2>Hasil Pencarian Rute</h2>
+        <h2>Hasil Pencarian Rute BFS</h2>
+        <p class="description">
+          BFS mencari rute dengan jumlah segmen paling sedikit.
+        </p>
 
-        <div v-for="(rute, index) in daftarRute" :key="index" class="route">
-          <h3>Rute {{ index + 1 }}</h3>
+        <div
+          v-for="(rute, index) in daftarRute"
+          :key="index"
+          class="route"
+        >
+          <h3>Rute BFS</h3>
+
           <div class="station-list">
             <div
               v-for="(id, i) in rute"
@@ -180,10 +234,49 @@ function namaStasiun(id) {
               <span class="station-dot"></span>
               <div>
                 <strong>{{ namaStasiun(id) }}</strong>
-                <p>{{ i === 0 ? 'Stasiun asal' : i === rute.length - 1 ? 'Stasiun tujuan' : 'Stasiun transit' }}</p>
+                <p>
+                  {{ i === 0 ? 'Stasiun asal' : i === rute.length - 1 ? 'Stasiun tujuan' : 'Stasiun transit' }}
+                </p>
               </div>
             </div>
           </div>
+
+          <p class="route-info">
+            Jumlah segmen: {{ rute.length - 1 }}
+          </p>
+        </div>
+      </section>
+
+      <!-- Hasil pencarian DFS -->
+      <section v-if="daftarRuteDFS.length" class="result-card">
+        <h2>Rekomendasi Rute DFS</h2>
+        <p class="description">
+          DFS menelusuri berbagai kemungkinan jalur menuju tujuan.
+        </p>
+
+        <div
+          v-for="(rute, index) in daftarRuteDFS"
+          :key="index"
+          class="route"
+        >
+          <h3>Rute DFS {{ index + 1 }}</h3>
+
+          <div class="station-list">
+            <div
+              v-for="(id, i) in rute"
+              :key="id"
+              class="station-item"
+            >
+              <span class="station-dot"></span>
+              <div>
+                <strong>{{ namaStasiun(id) }}</strong>
+                <p>
+                  {{ i === 0 ? 'Stasiun asal' : i === rute.length - 1 ? 'Stasiun tujuan' : 'Stasiun transit' }}
+                </p>
+              </div>
+            </div>
+          </div>
+
           <p class="route-info">
             Jumlah segmen: {{ rute.length - 1 }}
           </p>
