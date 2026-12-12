@@ -4,12 +4,12 @@ Aplikasi pencarian rute kereta api diwilayah Jawa Timur
 
 ## Pengembangan TA
 
-Fitur dan komponen yang dikembangkan pada tahap awal proyek:
+Fitur dan komponen pada projek:
 
 1. Melakukan setup awal proyek menggunakan Vue.js.
 2. Membuat database Cloudflare D1 dan API menggunakan Cloudflare Workers.
 3. Mengintegrasikan API dengan frontend untuk menampilkan data stasiun.
-4. Mengimplementasikan algoritma Breadth-First Search (BFS) untuk pencarian rute.
+4. Mengimplementasikan algoritma Breadth-First Search (BFS) dan Depth-First Search (DFS) untuk pencarian rute.
 5. Membuat tampilan utama aplikasi serta validasi input pencarian rute.
 
 ## Teknologi yang Digunakan
